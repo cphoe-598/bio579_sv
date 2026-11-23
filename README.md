@@ -41,11 +41,11 @@ I plan to address the following questions (subject to change). I wrote in what v
 │
 │   # this dir is currently not visible.
 ├── data/
-│   ├── ALL.wgs.mergedSV.v8.20130502.svs.genotypes.vcf     # uncompressed, the compressed, 1000 Genomes VCF
-│   ├── ALL.wgs.mergedSV.v8.20130502.svs.genotypes.vcf.gz
-│   ├── data_urls.txt                                      # URLs for downloading 1000 Genomes data
-│   ├── variants.tsv                                       # tabular version of VCF data
-│   └── variants_meta.tsv                                  # metadata
+│   ├── ALL.wgs.mergedSV.v8.20130502.svs.genotypes.vcf     # uncompressed, the compressed, 1000 Genomes VCF
+│   ├── ALL.wgs.mergedSV.v8.20130502.svs.genotypes.vcf.gz
+│   ├── data_urls.txt                                      # URLs for downloading 1000 Genomes data
+│   ├── variants.tsv                                       # tabular version of VCF data
+│   └── variants_meta.tsv                                  # metadata
 │
 └── scripts/
     ├── fetch_data.slurm  # download 1000 Genomes data

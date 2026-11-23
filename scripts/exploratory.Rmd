@@ -1,0 +1,93 @@
+---
+title: "Impressive Report - BIO 597"
+author: "Colin Phoebe"
+date: "2026-12-06"
+output: html_document
+knit: "litedown:::knit"
+---
+
+```{r, setup, include = FALSE, fig.path = NA}
+litedown::reactor(dev = ragg::agg_png)  # workaround to run on Sol
+```
+
+```{r libs}
+pacman::p_load(data.table, stringr, ggplot2)
+```
+
+## Read data
+
+| ID (Tag) | Type[Number] | Description |
+|-------------------------|--------------------------|----------------------|
+| TSD (INFO) | `str`[1] | Precise Target Site Duplication for bases; NULL if unknown. |
+| SVTYPE (INFO) | `str`[1] | Type of structural variant |
+| MSTART (INFO) | `int`[1] | Mitochondrial start coordinate of inserted sequence |
+| MLEN (INFO) | `int`[1] | Estimated length of mitochondrial insert |
+| MEND (INFO) | `int`[1] | Mitochondrial end coordinate of inserted sequence |
+| MEINFO (INFO) | `str`[4] | Mobile element info (NAME,START,END<POLARITY>); NULL if only 5′ or 3′ support |
+| SVLEN (. INFO) | `int`[.] | Difference in length between REF and ALT alleles |
+| IMPRECISE (INFO) | `bool`[0] | Imprecise structural variation |
+| CIEND (INFO) | `int`[2] | Confidence interval around END for imprecise variants |
+| CIPOS (INFO) | `int`[2] | Confidence interval around POS for imprecise variants |
+| END (INFO) | `int`[1] | End coordinate of this variant |
+| CS (INFO) | `str`[1] | Source call set |
+| MC (. INFO) | `str`[.] | Merged calls |
+| AF (INFO) | `float`[A] | Estimated allele frequency (range 0–1) |
+| NS (INFO) | `int`[1] | Number of samples with data |
+| POP_AFs (INFO) | `float`[A] | Regional allele frequencies (EAS/EUR/AFR/AMR/SAS) |
+| AC (. INFO) | `int`[.] | Allele count in genotypes |
+| AN (INFO) | `int`[1] | Total number of alleles in called genotypes |
+| gt_GT (FORMAT) | `str`[1] | Genotype string |
+
+```{r read_data}
+dt <- fread(
+  "../data/variants.tsv",
+  sep = '\t',
+  colClasses = list(character = c("REF", "ALT", "MEINFO"),
+                    factor = c("CHROM", "ID", "SVTYPE", "Indiv", "gt_GT"),
+                    integer = c("POS", "QUAL", "SVLEN", "AC", "AN"),
+                    double = c("AF", "EAS_AF", "EUR_AF", "AFR_AF", "AMR_AF", "SAS_AF"))
+)
+
+setnames(dt,
+         old = c("EAS_AF", "EUR_AF", "AFR_AF", "AMR_AF", "SAS_AF"),
+         new = c("E. Asian", "European", "African", "American", "S. American")
+)
+```
+
+```{r}
+# keep relevant cols
+dt_sv_freqs <- copy(dt[, c("ID", "SVTYPE", "AF",
+                           "E. Asian", "European", "African",
+                           "American", "S. American")])
+
+# count number of alleles per variant
+dt_sv_freqs[, n_allele := str_count(AF, ',') + 1]
+dt_sv_freqs <- dt_sv_freqs[n_allele == 1, ]
+
+# to long format
+pop_cols <- c("E. Asian", "European", "African", "American", "S. American")
+dt_sv_freqs <- melt(
+  dt_sv_freqs,
+  id.vars = c("ID", "SVTYPE"),
+  measure.vars = pop_cols,
+  variable.name = "Population",
+  value.name = "AF"
+)
+
+# compute mean proportion per nationality per SV class
+dt_sv_freqs[, AF := as.numeric(AF)]  # commas gone so set numeric
+dt_sv_freqs <- dt_sv_freqs[,
+                           .(Mean_AF = mean(AF, na.rm = TRUE)),
+                           by = .(Population, SVTYPE)]
+
+ggplot(dt_sv_freqs, aes(SVTYPE, Mean_AF, fill = Population)) +
+  geom_col(position = "dodge") +
+  labs(title    = "Mean structural variant allele frequency by nationality",
+       subtitle = "Restricted to monoallelic variants",
+       x        = "SV class",
+       y        = "Mean allele frequency",
+       fill     = "Population") +
+  theme_minimal(base_size = 13) +
+  theme(plot.title = element_text(hjust = 0.5),
+        axis.text.x = element_text(angle = 45, hjust = 1))
+```
