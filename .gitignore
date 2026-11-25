@@ -3,3 +3,4 @@ slurm_out/*
 notes.md
 garbage.R
 .Rproj.user/*
+.Rproj.user

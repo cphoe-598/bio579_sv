@@ -42,26 +42,62 @@ pacman::p_load(data.table, stringr, ggplot2)
 dt <- fread(
   "../data/variants.tsv",
   sep = '\t',
-  colClasses = list(character = c("REF", "ALT", "MEINFO"),
-                    factor = c("CHROM", "ID", "SVTYPE", "Indiv", "gt_GT"),
-                    integer = c("POS", "QUAL", "SVLEN", "AC", "AN"),
-                    double = c("AF", "EAS_AF", "EUR_AF", "AFR_AF", "AMR_AF", "SAS_AF"))
-)
-
-setnames(dt,
-         old = c("EAS_AF", "EUR_AF", "AFR_AF", "AMR_AF", "SAS_AF"),
-         new = c("E. Asian", "European", "African", "American", "S. American")
+  colClasses = list(character = c("REF",    "ALT",    "MEINFO"),
+                    factor    = c("CHROM",  "ID",     "SVTYPE",
+                                  "Indiv",  "gt_GT"),
+                    integer   = c("POS",    "QUAL",   "SVLEN",
+                                  "AC",     "AN"),
+                    double    = c("AF",     "EAS_AF", "EUR_AF",
+                                  "AFR_AF", "AMR_AF", "SAS_AF"))
 )
 ```
 
+## SV class composition among nationalities
+
+Duplicate main dataset and subset columns.
+
+Split relevant columns on commas to get allelic counts.
+
 ```{r}
-# keep relevant cols
-dt_sv_freqs <- copy(dt[, c("ID", "SVTYPE", "AF",
-                           "E. Asian", "European", "African",
-                           "American", "S. American")])
+# duplicate and subset cols
+dt_sv_freqs <- copy(dt[, c("ID",     "SVTYPE", "AF",
+                           "EAS_AF", "EUR_AF", "AFR_AF",
+                           "AMR_AF", "SAS_AF")])
+
+# rename to look nicer
+setnames(dt_sv_freqs,
+         old = c("EAS_AF", "EUR_AF", "AFR_AF", "AMR_AF", "SAS_AF"),
+         new = c("E. Asian", "European", "African", "American", "S. American")
+)
 
 # count number of alleles per variant
 dt_sv_freqs[, n_allele := str_count(AF, ',') + 1]
+```
+
+Show counts of each n-allelic variant.
+
+```{r}
+#| tab-bottom, cap.pos = 'bottom',
+#| tab.cap = 'A table caption at the bottom via `cap.pos = "bottom"`.'
+
+# group by number of alleles; tally each group
+n_allele_counts <-
+  dt[, .N, n_allele][order(N, decreasing = TRUE),
+                     .(n_allelic = as.factor(n_allele), Count = N)]
+
+ggplot(n_allele_counts, aes(n_allelic, Count, fill = n_allelic)) +
+  geom_col() +
+  labs(title = "Frequencies of n-allelic variants",
+       subtitle = "e.g., '1' means mono-allelic",
+       x = "n-allelic variant",
+       y = "Frequency") +
+  theme(legend.position = "none")
+```
+
+For simplicity, I restrict the dataset to monoallelic events
+
+```{r}
+# restrict to monoallelics
 dt_sv_freqs <- dt_sv_freqs[n_allele == 1, ]
 
 # to long format
@@ -90,4 +126,21 @@ ggplot(dt_sv_freqs, aes(SVTYPE, Mean_AF, fill = Population)) +
   theme_minimal(base_size = 13) +
   theme(plot.title = element_text(hjust = 0.5),
         axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+---
+
+## To be added
+
+Work-in-progress: Split columns with comma-delimited values (corresponding to mono-/bi-/multi-allelic variants) into their own cols.
+
+This will do two things:
+
+1.  Make it easier to filter out multi-allelic variants.
+2.  Make it so all columns are typed correctly. Might make `data.table` import and transformation quicker.
+
+```{r}
+#| eval = FALSE
+dt_new <- copy(dt)
+dt_new[, paste0("AF_", 1:8) := tstrsplit(AF, ',', type.convert = TRUE, fixed = TRUE)]
 ```

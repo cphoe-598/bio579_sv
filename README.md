@@ -18,7 +18,7 @@ I plan to address the following questions (subject to change). I wrote in what v
     -   Grouped/stacked bar charts
 -   What are the size distributions between SV classes? For example between insertions and deletions.
     -   Histograms
--   What is the relationahip between SV size and frequency?
+-   What is the relationship between SV size and frequency?
     -   Scatter plots with regression lines
 -   Where do SVs tend to occur on different chromosomes?
     -   Dot plots (?)
