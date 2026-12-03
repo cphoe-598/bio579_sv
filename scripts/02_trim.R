@@ -19,7 +19,7 @@ setDT(vcf$dat)
 
 # get altered genotypes and select cols
 vcf$dat <- vcf$dat[QUAL >= 30, grepl("1", gt_GT),
-				   .(CHROM, POS, ID, REF, ALT, QUAL,
+				   .(CHROM, POS, END, ID, REF, ALT, QUAL,
 					 SVTYPE, MEINFO, SVLEN, AF, EAS_AF,
 					 EUR_AF, AFR_AF, AMR_AF, SAS_AF, AC,
 					 AN, Indiv, gt_GT)]

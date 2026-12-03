@@ -1,5 +1,5 @@
 ---
-title: "Impressive Report - BIO 597"
+title: "Impressive Report - BIO 579"
 author: "Colin Phoebe"
 date: "2026-12-06"
 output: html_document
@@ -7,7 +7,7 @@ knit: "litedown:::knit"
 ---
 
 ```{r, setup, include = FALSE, fig.path = NA}
-litedown::reactor(dev = ragg::agg_png)  # workaround to run on Sol
+litedown::reactor(dev = ragg::agg_png)
 ```
 
 ```{r libs}
@@ -38,6 +38,25 @@ pacman::p_load(data.table, stringr, ggplot2)
 | AN (INFO) | `int`[1] | Total number of alleles in called genotypes |
 | gt_GT (FORMAT) | `str`[1] | Genotype string |
 
+
+
+
+## SV LENGTHS ARE NOT THERE FOR MOST ROWS!!!!!!!!!
+
+CHECK TRIMMING SCRIPT, AND ORIGINAL DATASET ON HPC
+
+
+
+
+```{r}
+dt[SVTYPE == "INS"]
+ggplot(dt[, .(SVLEN)], aes(SVLEN)) +
+  geom_histogram()
+dt[SVLEN >= 0 & !is.na(SVLEN), unique(SVTYPE)]
+dt[SVTYPE == "INS", summary(SVLEN)]
+```
+
+
 ```{r read_data}
 dt <- fread(
   "../data/variants.tsv",
@@ -50,28 +69,19 @@ dt <- fread(
                     double    = c("AF",     "EAS_AF", "EUR_AF",
                                   "AFR_AF", "AMR_AF", "SAS_AF"))
 )
-```
-
-## SV class composition among nationalities
-
-Duplicate main dataset and subset columns.
-
-Split relevant columns on commas to get allelic counts.
-
-```{r}
-# duplicate and subset cols
-dt_sv_freqs <- copy(dt[, c("ID",     "SVTYPE", "AF",
-                           "EAS_AF", "EUR_AF", "AFR_AF",
-                           "AMR_AF", "SAS_AF")])
 
 # rename to look nicer
-setnames(dt_sv_freqs,
+setnames(dt,
          old = c("EAS_AF", "EUR_AF", "AFR_AF", "AMR_AF", "SAS_AF"),
          new = c("E. Asian", "European", "African", "American", "S. American")
 )
+```
 
+## Explore the n-allelic-ness
+
+```{r}
 # count number of alleles per variant
-dt_sv_freqs[, n_allele := str_count(AF, ',') + 1]
+dt[, n_allele := str_count(AF, ',') + 1]
 ```
 
 Show counts of each n-allelic variant.
@@ -83,29 +93,33 @@ Show counts of each n-allelic variant.
 # group by number of alleles; tally each group
 n_allele_counts <-
   dt[, .N, n_allele][order(N, decreasing = TRUE),
-                     .(n_allelic = as.factor(n_allele), Count = N)]
+                          .(n_allelic = as.factor(n_allele), Count = N)]
 
-ggplot(n_allele_counts, aes(n_allelic, Count, fill = n_allelic)) +
+ggplot(n_allele_counts, aes(n_allelic, Count, fill = n_allelic, label = Count)) +
   geom_col() +
-  labs(title = "Frequencies of n-allelic variants",
+  labs(title    = "Frequencies of n-allelic variants",
        subtitle = "e.g., '1' means mono-allelic",
-       x = "n-allelic variant",
-       y = "Frequency") +
+       x        = "n-allelic variant",
+       y        = "Frequency") +
+  geom_text(size = 4, vjust = -0.15) +
+  ylim(0, max(n_allele_counts[, Count]) * 1.05) +  # give labels some headroom
   theme(legend.position = "none")
 ```
 
-For simplicity, I restrict the dataset to monoallelic events
+For downstream analysis, I restrict the dataset to monoallelic events
 
 ```{r}
-# restrict to monoallelics
-dt_sv_freqs <- dt_sv_freqs[n_allele == 1, ]
+dt_mono <- dt[n_allele == 1, ]
+```
 
+## SV class composition among nationalities
+
+```{r}
 # to long format
-pop_cols <- c("E. Asian", "European", "African", "American", "S. American")
 dt_sv_freqs <- melt(
-  dt_sv_freqs,
+  dt_mono,
   id.vars = c("ID", "SVTYPE"),
-  measure.vars = pop_cols,
+  measure.vars = c("E. Asian", "European", "African", "American", "S. American"),
   variable.name = "Population",
   value.name = "AF"
 )
@@ -113,8 +127,8 @@ dt_sv_freqs <- melt(
 # compute mean proportion per nationality per SV class
 dt_sv_freqs[, AF := as.numeric(AF)]  # commas gone so set numeric
 dt_sv_freqs <- dt_sv_freqs[,
-                           .(Mean_AF = mean(AF, na.rm = TRUE)),
-                           by = .(Population, SVTYPE)]
+                   .(Mean_AF = mean(AF, na.rm = TRUE)),
+                   by = .(Population, SVTYPE)]
 
 ggplot(dt_sv_freqs, aes(SVTYPE, Mean_AF, fill = Population)) +
   geom_col(position = "dodge") +
@@ -127,6 +141,17 @@ ggplot(dt_sv_freqs, aes(SVTYPE, Mean_AF, fill = Population)) +
   theme(plot.title = element_text(hjust = 0.5),
         axis.text.x = element_text(angle = 45, hjust = 1))
 ```
+
+## Relationship between SV size and frequency
+
+Maybe restrict to just insertions or something?
+
+```{r}
+dt_mono[, unique(SVTYPE)]
+dt_size_freq <- dt_mono[SVTYPE == "INS", ]
+```
+
+## Significant differences in frequency of Alu elements across nationalities?
 
 ---
 
