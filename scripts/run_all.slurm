@@ -21,4 +21,4 @@ module load r-4.6.1-gcc-12.1.0
 
 # cd /home/cphoebe/bio579_sv
 
-Rscript ./import_and_trim.R
+Rscript ./02_trim.R

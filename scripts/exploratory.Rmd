@@ -7,6 +7,11 @@ knit: "litedown:::knit"
 ---
 
 ```{r, setup, include = FALSE, fig.path = NA}
+# check libraries (adapted from https://stackoverflow.com/a/4090208)
+req <- c("tidyverse", "vcfR", "pacman", "litedown")
+still_need <- req[!(req %in% installed.packages()[, "Package"])]
+if(length(still_need)) install.packages(still_need)
+
 litedown::reactor(dev = ragg::agg_png)
 ```
 
