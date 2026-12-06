@@ -16,16 +16,12 @@ I plan to address the following questions (subject to change). I wrote in what v
 
 -   What are the allele frequencies for different SV classes for different nationalities?
     -   Grouped/stacked bar charts
--   What is the relationship between SV size and frequency?
-    -   Scatter plots with regression lines
 -   What are the size distributions between SV classes? For example between insertions and deletions.
     -   Histograms
 -   Where do SVs tend to occur on different chromosomes?
     -   Dot plots (?)
 -   Are there significant differences in the frequency of Alu elements (or some other SV type) across nationalities?
     -   Bar chart accompanied by ANOVA results table
--   OLD: How does allele frequency for different SV classes differ?
-    -   Histograms
 
 #### References
 

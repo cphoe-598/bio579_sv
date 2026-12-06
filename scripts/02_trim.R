@@ -16,23 +16,38 @@ setDT(vcf$dat)
 # ----------------------------------------------------------------------------
 # TRIM
 
-# JUST FOR NOW, LIMIT NUMBER OF ROWS, AND LEAVE ALL COLS
-# vcf$dat <- vcf$dat[SVTYPE %chin% c("INS", "DEL"), ]
+# get just altered genotypes
+vcf$dat <- vcf$dat[grepl("1", gt_GT), ]
 
-# get altered genotypes and select cols
-vcf$dat <- vcf$dat[grepl("1", gt_GT),
-				   .(CHROM, ID,
-					 POS, END, LEN = END - POS, SVLEN,
-					 REF, ALT,
-					 QUAL, IMPRECISE,
-					 SVTYPE, MEINFO,
-					 AF, EAS_AF, EUR_AF, AFR_AF, AMR_AF, SAS_AF,
-					 AC, AN,
-					 Indiv, gt_GT)]
+# fill in missing LENs
+vcf$dat[, LEN := fifelse(is.na(END),
+                         END - POS,
+                         SVLEN)]
 
-# CHROM, POS, ID, REF, ALT, QUAL, SVTYPE, MSTART, MEND,
-# MEINFO, SVLEN, CIEND, CIPOS, AF, EAS_AF, EUR_AF, AFR_AF,
-# AMR_AF, SAS_AF, AC, AN, Indiv, gt_GT, gt_GT_alleles
+# fill in missing END coordinates
+vcf$dat <- vcf$dat[is.na(END),
+                   END := fifelse(!is.na(LEN),
+                                  POS + LEN,
+                                  POS + SVLEN)]
+
+# select cols
+vcf$dat <- vcf$dat[,
+                   .(CHROM, ID,
+                     POS, END, LEN,
+                     SVTYPE,
+                     AF, EAS_AF, EUR_AF, AFR_AF, AMR_AF, SAS_AF,
+                     AC, AN,
+                     Indiv, gt_GT)]
+
+# CHROM, POS, ID,
+# REF, ALT,
+# QUAL, IMPRECISE,
+# SVTYPE,
+# MSTART, MEND, MEINFO,
+# SVLEN, CIEND, CIPOS,
+# AF, EAS_AF, EUR_AF, AFR_AF, AMR_AF, SAS_AF
+# AC, AN,
+# Indiv, gt_GT, gt_GT_alleles
 
 # ----------------------------------------------------------------------------
 # WRITE DATA

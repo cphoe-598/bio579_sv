@@ -43,25 +43,6 @@ pacman::p_load(data.table, stringr, ggplot2)
 | AN (INFO) | `int`[1] | Total number of alleles in called genotypes |
 | gt_GT (FORMAT) | `str`[1] | Genotype string |
 
-
-
-
-## SV LENGTHS ARE NOT THERE FOR MOST ROWS!!!!!!!!!
-
-CHECK TRIMMING SCRIPT, AND ORIGINAL DATASET ON HPC
-
-
-
-
-```{r}
-dt[SVTYPE == "INS"]
-ggplot(dt[, .(SVLEN)], aes(SVLEN)) +
-  geom_histogram()
-dt[SVLEN >= 0 & !is.na(SVLEN), unique(SVTYPE)]
-dt[SVTYPE == "INS", summary(SVLEN)]
-```
-
-
 ```{r read_data}
 dt <- fread(
   "../data/variants.tsv",
@@ -69,8 +50,8 @@ dt <- fread(
   colClasses = list(character = c("REF",    "ALT",    "MEINFO"),
                     factor    = c("CHROM",  "ID",     "SVTYPE",
                                   "Indiv",  "gt_GT"),
-                    integer   = c("POS",    "QUAL",   "SVLEN",
-                                  "AC",     "AN"),
+                    integer   = c("POS",    "LEN",    "AC",
+                                  "AN"),
                     double    = c("AF",     "EAS_AF", "EUR_AF",
                                   "AFR_AF", "AMR_AF", "SAS_AF"))
 )
@@ -107,7 +88,7 @@ ggplot(n_allele_counts, aes(n_allelic, Count, fill = n_allelic, label = Count)) 
        x        = "n-allelic variant",
        y        = "Frequency") +
   geom_text(size = 4, vjust = -0.15) +
-  ylim(0, max(n_allele_counts[, Count]) * 1.05) +  # give labels some headroom
+  ylim(0, max(n_allele_counts[, Count]) * 1.05) +  # some headroom
   theme(legend.position = "none")
 ```
 
@@ -118,6 +99,8 @@ dt_mono <- dt[n_allele == 1, ]
 ```
 
 ## SV class composition among nationalities
+
+Grouped bar chart.
 
 ```{r}
 # to long format
@@ -152,9 +135,130 @@ ggplot(dt_sv_freqs, aes(SVTYPE, Mean_AF, fill = Population)) +
 Maybe restrict to just insertions or something?
 
 ```{r}
-dt_mono[, unique(SVTYPE)]
-dt_size_freq <- dt_mono[SVTYPE == "INS", ]
+# copy from 1-allelic dataset
+dt_size_freq <- copy(dt)
+
+dt_size_freq[, .N, SVTYPE]
+
+# just keep DELs
+# dt_size_freq <- dt_size_freq[SVTYPE == "DEL"]
+
+# cleanup
+dt_size_freq <- unique(dt_size_freq, by = "ID")     # remove dups
+dt_size_freq <- dt_size_freq[, .(LEN, AF = as.double(AF), SVTYPE)]  # select cols
+
+ggplot(dt_size_freq, aes(LEN, fill = SVTYPE)) +
+  geom_boxplot() +
+  # geom_histogram(bins = 100) +
+  facet_wrap(vars(SVTYPE)) +
+  scale_x_log10() +
+  labs(title = "Size distribution of deletions across all 2504 genomes",
+       x     = "log(Size)",
+       y     = "Frequency") +
+  theme_minimal(base_size = 13) +
+  theme_linedraw() +
+  theme(plot.title = element_text(hjust = 0.5),
+        axis.text.x = element_text(angle = 45, hjust = 1))
 ```
+
+## Where do SVs tend to occur across the genome?
+
+...
+
+To investigate this, I used a window strategy where I defined 250 1Mb windows (the longest chromosome is Chromosome 1 at ~247Mb). Each SV was assigned to a window depending on its starting position on the chromosome. I then counted the number of SVs per window. From here, with an SV count per window per chromosome, I plotted this using `ggplot2::geom_tile()`.
+
+```{r}
+chrom_len <- list(
+  "1"  = 248956422, "2"  = 242193529, "3"  = 198295559,
+  "4"  = 190214555, "5"  = 181538259, "6"  = 170805979,
+  "7"  = 159345973, "8"  = 145138636, "9"  = 138394717,
+  "10" = 133797422, "11" = 135086622, "12" = 133275309,
+  "13" = 114364328, "14" = 107043718, "15" = 101991189,
+  "16" =  90338345, "17" =  83257441, "18" =  80373285,
+  "19" =  58617616, "20" =  64444167, "21" =  46709983,
+  "22" =  50818468, "X"  = 156040895, "Y"  =  57227415
+)
+chrom_len <- lapply(chrom_len, function(l) as.integer(ceiling(l / 1e6)))
+```
+
+```{r}
+#| fig-height: 24
+#| fig-width: 10
+dt_chr <- copy(dt)
+
+# column for which window an SV is in
+dt_chr[, window := floor(POS / 1e6) + 1]
+
+# count SVs per window
+dt_chr <- dt_chr[, .N, .(SVTYPE, CHROM, window)]
+
+# create NA rows for windows without any SVs (for viewing purposes)
+# get all possible combinations of cols
+all_windows <- expand.grid(
+  CHROM = levels(dt_chr$CHROM),
+  SVTYPE = levels(dt_chr$SVTYPE),
+  window = seq_len(max(unlist(chrom_len)))
+) |> as.data.table()
+# merge back with first table
+dt_chr <- merge.data.table(
+  all_windows,
+  dt_chr,
+  by = c("CHROM", "window", "SVTYPE"),
+  all.x = TRUE
+)
+
+# keep rows whose window is within bounds of its respective chromosome
+dt_chr[, keep := window <= chrom_len[as.character(CHROM)]]
+dt_chr <- dt_chr[keep == TRUE, ][, keep := NULL]
+
+# order by chromosome
+dt_chr[, CHROM := factor(CHROM, levels = c("X", "Y", paste0(22:1)))]
+
+ggplot(dt_chr, aes(window, CHROM, fill = N)) +
+  geom_tile(height = 0.7, width = 1.2) +
+  facet_wrap(vars(SVTYPE), ncol = 2) +
+  labs(title = "SV chromosomal start postions",
+       x     = "Position (Mb)",
+       y     = NULL,
+       fill  = "DELs per 1Mb") +
+  scale_fill_viridis_c(trans = "log10", na.value = "grey40") +
+  theme_dark()
+```
+
+One weakness with this visualization is that it does not account for SV lengths. SVs longer than a single base count toward only one window, even if it spans more than one.
+
+```{r}
+# tmp <- tempfile()
+# download.file("http://hgdownload.cse.ucsc.edu/goldenPath/hg19/database/cytoBand.txt.gz", tmp)
+# cyto <- fread(tmp, header = FALSE,
+#               col.names = c("CHROM","start","end","band","stain"))
+# cent <- cyto[stain == "acen"][, .(c_start = min(start), c_end = max(end)),
+#                               by = CHROM]
+# cent[, CHROM := paste0("chr", CHROM)]
+# setkey(cent, CHROM)
+# 
+# dels_c <- dels[CHROM %in% cent$CHROM]
+# dels_c[cent, c("c_start","c_end") := .(i.c_start, i.c_end), on = "CHROM"]
+# dels_c[, d_cent := fifelse(POS < c_start, c_start - POS,
+#                     fifelse(POS > c_end,  POS - c_end, 0L))]
+# 
+# # null: shuffle positions within each chromosome's callable span
+# set.seed(1)
+# chrom_max <- dels_c[, .(maxpos = max(POS)), by = CHROM]
+# null_dt   <- chrom_max[, .(POS = sample.int(maxpos, 5000L, replace = TRUE)), by = CHROM]
+# null_dt[, c("c_start","c_end") := cent[.(CHROM), .(c_start, c_end)]]
+# null_dt[, d_cent := fifelse(POS < c_start, c_start - POS,
+#                      fifelse(POS > c_end, POS - c_end, 0L))]
+# null_dt[, grp := "random"]
+# 
+# ggplot(rbind(dels_c[, .(d_cent, grp = "DEL")], null_dt[, .(d_cent, grp)]),
+#        aes(d_cent, colour = grp)) +
+#   stat_ecdf(pad = FALSE) +
+#   scale_x_continuous(trans = "log10", breaks = c(1e2,1e4,1e6,1e8)) +
+#   labs(x = "Distance to nearest centromere (bp, log)", y = "ECDF",
+#        colour = NULL)
+```
+
 
 ## Significant differences in frequency of Alu elements across nationalities?
 
