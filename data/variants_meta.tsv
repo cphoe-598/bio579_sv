@@ -1,0 +1,25 @@
+Tag	ID	Number	Type	Description
+INFO	TSD	1	String	Precise Target Site Duplication for bases, if unknown, value will be NULL
+INFO	SVTYPE	1	String	Type of structural variant
+INFO	MSTART	1	Integer	Mitochondrial start coordinate of inserted sequence
+INFO	MLEN	1	Integer	Estimated length of mitochondrial insert
+INFO	MEND	1	Integer	Mitochondrial end coordinate of inserted sequence
+INFO	MEINFO	4	String	Mobile element info of the form NAME,START,END<POLARITY; If there is only 5' OR 3' support for this call, will be NULL NULL for START and END
+INFO	SVLEN	.	Integer	Difference in length between REF and ALT alleles
+INFO	IMPRECISE	0	Flag	Imprecise structural variation
+INFO	CIEND	2	Integer	Confidence interval around END for imprecise variants
+INFO	CIPOS	2	Integer	Confidence interval around POS for imprecise variants
+INFO	END	1	Integer	End coordinate of this variant
+INFO	CS	1	String	Source call set.
+INFO	MC	.	String	Merged calls.
+INFO	AF	A	Float	Estimated allele frequency in the range (0,1)
+INFO	NS	1	Integer	Number of samples with data
+INFO	EAS_AF	A	Float	Allele frequency in the EAS populations calculated from AC and AN, in the range (0,1)
+INFO	EUR_AF	A	Float	Allele frequency in the EUR populations calculated from AC and AN, in the range (0,1)
+INFO	AFR_AF	A	Float	Allele frequency in the AFR populations calculated from AC and AN, in the range (0,1)
+INFO	AMR_AF	A	Float	Allele frequency in the AMR populations calculated from AC and AN, in the range (0,1)
+INFO	SAS_AF	A	Float	Allele frequency in the SAS populations calculated from AC and AN, in the range (0,1)
+INFO	SITEPOST	1	Float	Site Median posterior probability from MVNcall.
+INFO	AC	.	Integer	Allele count in genotypes
+INFO	AN	1	Integer	Total number of alleles in called genotypes
+FORMAT	gt_GT	1	String	Genotype

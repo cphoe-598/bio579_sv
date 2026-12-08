@@ -50,3 +50,27 @@ I plan to address the following questions (subject to change). I wrote in what v
     ├── test.R            # current test script for trimming the VCF data
     └── test.slurm        # runs test.R as a batch job
 ```
+
+## Data dictionary, of sorts
+
+| ID (Tag) | Type[Number] | Description |
+|-------------------------|--------------------------|----------------------|
+| TSD (INFO) | `str` | Precise Target Site Duplication for bases; NULL if unknown. |
+| SVTYPE (INFO) | `str` | Type of structural variant |
+| MSTART (INFO) | `int` | Mitochondrial start coordinate of inserted sequence |
+| MLEN (INFO) | `int` | Estimated length of mitochondrial insert |
+| MEND (INFO) | `int` | Mitochondrial end coordinate of inserted sequence |
+| MEINFO (INFO) | `str` | Mobile element info (NAME,START,END<POLARITY>); NULL if only 5′ or 3′ support |
+| SVLEN (INFO) | `int` | Difference in length between REF and ALT alleles |
+| IMPRECISE (INFO) | `bool`[0] | Imprecise structural variation |
+| CIEND (INFO) | `int` | Confidence interval around END for imprecise variants |
+| CIPOS (INFO) | `int` | Confidence interval around POS for imprecise variants |
+| END (INFO) | `int` | End coordinate of this variant |
+| CS (INFO) | `str` | Source call set |
+| MC (INFO) | `str` | Merged calls |
+| AF (INFO) | `float` | Estimated allele frequency (range 0–1) |
+| NS (INFO) | `int` | Number of samples with data |
+| POP_AFs (INFO) | `float` | Regional allele frequencies (EAS/EUR/AFR/AMR/SAS) |
+| AC (. INFO) | `int` | Allele count in genotypes |
+| AN (INFO) | `int` | Total number of alleles in called genotypes |
+| gt_GT (FORMAT) | `str` | Genotype string |

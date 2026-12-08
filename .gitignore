@@ -1,4 +1,4 @@
-data/*
+variants.tsv
 slurm_out/*
 notes.md
 garbage.R

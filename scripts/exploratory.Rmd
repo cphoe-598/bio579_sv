@@ -6,9 +6,23 @@ output: html_document
 knit: "litedown:::knit"
 ---
 
-```{r, setup, include = FALSE, fig.path = NA}
+## Introduction
+
+In the the last two decades, structural variants (SVs) have been recognized as having a potentially much greater impact on genetic diversity than many single nucleotide variants (SNVs) [1]. SVs range from small to severely large-scale changes in the genome, spanning indels, duplications, inversions, and even rearrangements of entire chromosomes. Because SVs can alter large amounts of sequence, they can have substantial effects on genome structure and biological function. However, many aspects of SVs remain understudied due in large part to the fact that they occur so infrequently compared to SNVs. And, historically, their detection was more difficult when only short-read sequencing technologies were available, especially when probing highly mutable repetitive regions. Long-read sequencing paired with more sophisticated detection methods has brought structural variation back into focus in evolutionary studies.
+
+Namely, the 1000 Genomes Project [2] provides a large resource for studying human genetic variation across multiple human populations. It's led to a catalog of genetic variants, allowing research into the properties of structural variants and their distribution. This report uses computational methods to visualize and explore structural variation in data from the 1000 Genomes Project.
+
+The analysis has four objectives. First, I examine the number of alternative alleles associated with each structural variant. Second, I examine whether the frequencies of different SV classes differ among populations. I also show the size distributions of different SV classes. Finally, I examine where structural variants occur across chromosomes.
+
+## Dataset import and brief description
+
+I analyzed SV data from the Phase 3 1000 Genomes Project, which covers 2504 individuals belonging to five different "super-populations". The dataset contains genomic coordinates and other information for each SV, such as overall and population-specific allele counts and frequencies, and SV class. The super-populations, as described in the Phase 3 1000G Project, include East Asian, European, African, American, and South Asian populations.
+
+I imported the dataset to Arizona State University high-performance computing cluster, Sol [3]. I performed pre-processing and analysis in R. Heavy computational work in R was done using the `data.table` package [4], and visualization with `ggplot2` [5]. This report uses `litedown` [6] to combine code, figures, and writing.
+
+```{r, setup}
 # check libraries (adapted from https://stackoverflow.com/a/4090208)
-req <- c("tidyverse", "vcfR", "pacman", "litedown")
+req <- c("tidyverse", "vcfR", "see", "litedown", "rbibutils")
 still_need <- req[!(req %in% installed.packages()[, "Package"])]
 if(length(still_need)) install.packages(still_need)
 
@@ -16,32 +30,13 @@ litedown::reactor(dev = ragg::agg_png)
 ```
 
 ```{r libs}
-pacman::p_load(data.table, stringr, ggplot2)
+#| message: false
+#| warning: false
+library(data.table)
+library(stringr)
+library(ggplot2)
+library(see)
 ```
-
-## Read data
-
-| ID (Tag) | Type[Number] | Description |
-|-------------------------|--------------------------|----------------------|
-| TSD (INFO) | `str`[1] | Precise Target Site Duplication for bases; NULL if unknown. |
-| SVTYPE (INFO) | `str`[1] | Type of structural variant |
-| MSTART (INFO) | `int`[1] | Mitochondrial start coordinate of inserted sequence |
-| MLEN (INFO) | `int`[1] | Estimated length of mitochondrial insert |
-| MEND (INFO) | `int`[1] | Mitochondrial end coordinate of inserted sequence |
-| MEINFO (INFO) | `str`[4] | Mobile element info (NAME,START,END<POLARITY>); NULL if only 5′ or 3′ support |
-| SVLEN (. INFO) | `int`[.] | Difference in length between REF and ALT alleles |
-| IMPRECISE (INFO) | `bool`[0] | Imprecise structural variation |
-| CIEND (INFO) | `int`[2] | Confidence interval around END for imprecise variants |
-| CIPOS (INFO) | `int`[2] | Confidence interval around POS for imprecise variants |
-| END (INFO) | `int`[1] | End coordinate of this variant |
-| CS (INFO) | `str`[1] | Source call set |
-| MC (. INFO) | `str`[.] | Merged calls |
-| AF (INFO) | `float`[A] | Estimated allele frequency (range 0–1) |
-| NS (INFO) | `int`[1] | Number of samples with data |
-| POP_AFs (INFO) | `float`[A] | Regional allele frequencies (EAS/EUR/AFR/AMR/SAS) |
-| AC (. INFO) | `int`[.] | Allele count in genotypes |
-| AN (INFO) | `int`[1] | Total number of alleles in called genotypes |
-| gt_GT (FORMAT) | `str`[1] | Genotype string |
 
 ```{r read_data}
 dt <- fread(
@@ -54,27 +49,24 @@ dt <- fread(
                                   "AN"),
                     double    = c("AF",     "EAS_AF", "EUR_AF",
                                   "AFR_AF", "AMR_AF", "SAS_AF"))
-)
+) |> suppressWarnings()
 
 # rename to look nicer
 setnames(dt,
          old = c("EAS_AF", "EUR_AF", "AFR_AF", "AMR_AF", "SAS_AF"),
-         new = c("E. Asian", "European", "African", "American", "S. American")
+         new = c("E. Asian", "European", "African", "American", "S. Asian")
 )
 ```
 
-## Explore the n-allelic-ness
+## Numbers of alternative alleles
+
+An SV may contain one or more alternative alleles. As variants with multiple alternative alleles require additional care when allele frequencies are analyzed, this step was important to getting a better idea of the composition of the data. Using the allele frequency field `AF`, which contained information pertaining to multiple alternative alleles, I found that the vast majority of SVs were mono-allelic. Though, there was a negligible proportion of SVs that had multiple alternative alleles, the maximum being "8-allelic". This is shown by Fig. 1.
 
 ```{r}
+#| tab.cap: "Figure 1. Freuquency of alternative alleles"
+
 # count number of alleles per variant
 dt[, n_allele := str_count(AF, ',') + 1]
-```
-
-Show counts of each n-allelic variant.
-
-```{r}
-#| tab-bottom, cap.pos = 'bottom',
-#| tab.cap = 'A table caption at the bottom via `cap.pos = "bottom"`.'
 
 # group by number of alleles; tally each group
 n_allele_counts <-
@@ -83,89 +75,130 @@ n_allele_counts <-
 
 ggplot(n_allele_counts, aes(n_allelic, Count, fill = n_allelic, label = Count)) +
   geom_col() +
-  labs(title    = "Frequencies of n-allelic variants",
-       subtitle = "e.g., '1' means mono-allelic",
+  labs(title    = "Figure 1. Frequencies of alternative alleles",
+       subtitle = "'1' means mono-allelic, '2' bi-allelic, and so on",
        x        = "n-allelic variant",
        y        = "Frequency") +
   geom_text(size = 4, vjust = -0.15) +
   ylim(0, max(n_allele_counts[, Count]) * 1.05) +  # some headroom
-  theme(legend.position = "none")
+  theme(legend.position = "none") +
+  scale_fill_okabeito()
 ```
 
-For downstream analysis, I restrict the dataset to monoallelic events
+For the proceeding population-frequency analysis, I restricted the dataset to mono-allelic variants. This retains all the variants, and simplifies comparisons of allele frequency. This step reduces the number of variants in the rest of the downstream analysis as well.
 
 ```{r}
+# restrict to mono-allelic variants
 dt_mono <- dt[n_allele == 1, ]
 ```
 
-## SV class composition among nationalities
+## SV class composition among populations
 
-Grouped bar chart.
+Next, I found whether SV classes have similar allele frequency patterns among the five super populations. To do this, I took the set of mono-allelic variants and converted the population-specific frequency columns to long format. From here I was able to calculate the mean allele frequency for each combination of population and SV class, shown in Fig. 2.
+
+The figure shows that mobile element deletions, followed by general deletions and then inversions, dominate overall. To investigate whether there was significant variation in frequency between populations for each SV class, I ran a one-way ANOVA test within each SV class, and found that population does indeed have a significant effect on allele frequency for all test SV classes (see Table 1).
 
 ```{r}
 # to long format
 dt_sv_freqs <- melt(
   dt_mono,
   id.vars = c("ID", "SVTYPE"),
-  measure.vars = c("E. Asian", "European", "African", "American", "S. American"),
+  measure.vars = c("E. Asian", "European", "African", "American", "S. Asian"),
   variable.name = "Population",
   value.name = "AF"
 )
 
+dt_sv_freqs[, AF := as.numeric(AF)]
+```
+
+```{r}
+#| tab.cap: "Table 1. One-way ANOVA results for allele frequency between populations within each SV class."
+
+# compute ANOVAs
+anova_res <- dt_sv_freqs[,
+                         .(results = list(summary(aov(AF ~ Population,
+                                                      data = .SD)))),
+  by = SVTYPE
+]
+
+# extract F- and p-values
+anova_res <- anova_res[,
+                       .(f = results[[1]][[1]][["F value"]][1],
+                         p = results[[1]][[1]][["Pr(>F)"]][1]),
+                       by = SVTYPE]
+anova_res
+```
+
+
+```{r}
+#| tab.cap: "Figure 2. Mean structural variant allele frequency by population"
+
 # compute mean proportion per nationality per SV class
-dt_sv_freqs[, AF := as.numeric(AF)]  # commas gone so set numeric
 dt_sv_freqs <- dt_sv_freqs[,
                    .(Mean_AF = mean(AF, na.rm = TRUE)),
                    by = .(Population, SVTYPE)]
 
 ggplot(dt_sv_freqs, aes(SVTYPE, Mean_AF, fill = Population)) +
   geom_col(position = "dodge") +
-  labs(title    = "Mean structural variant allele frequency by nationality",
+  labs(title    = "Figure 2. Mean structural variant allele frequency by population",
        subtitle = "Restricted to monoallelic variants",
        x        = "SV class",
        y        = "Mean allele frequency",
        fill     = "Population") +
   theme_minimal(base_size = 13) +
   theme(plot.title = element_text(hjust = 0.5),
-        axis.text.x = element_text(angle = 45, hjust = 1))
+        axis.text.x = element_text(angle = 45, hjust = 1)) +
+  scale_fill_okabeito(reverse = TRUE)
 ```
 
-## Relationship between SV size and frequency
+This figure describes how common the variants are within the sampled populations. Population differences may result from demographic history, genetic drift, migration, or other such forces, but it cannot be distinguished from this analysis.
 
-Maybe restrict to just insertions or something?
+## Structural variant size distributions
+
+Structural variants can differ greatly in length. I wanted to juxtapose the size distributions of the SV classes.
+
+For this visualization, I first removed duplicate variants (via their unique identifiers) so that each SV only contributed once. I then retained variant length and SV class. To account for very wide ranges in SV lengths, I plotted length on a logarithmic scale so that I could compare short and long variants in the same figure. I also removed mobile element insertions, which would all have the same length, making their visualization pointless.
+
+Figure 3 shows the size distributions for SV classes. The distributions indicate that duplications seem to have the greatest mean size while insertions have the lowest. However, deletions have some of the largest individual sizes, shown as outliers.
+
+Larger SVs tend to have greater deleterious effects []. While this relationship cannot be confirmed using the data in this dataset, it would be an interesting future direction to visualize it.
 
 ```{r}
+#| message: false
+#| warning: false
+#| tab.cap: "Figure 3. SV size distributions by class"
+
 # copy from 1-allelic dataset
 dt_size_freq <- copy(dt)
 
-dt_size_freq[, .N, SVTYPE]
-
-# just keep DELs
-# dt_size_freq <- dt_size_freq[SVTYPE == "DEL"]
-
 # cleanup
-dt_size_freq <- unique(dt_size_freq, by = "ID")     # remove dups
-dt_size_freq <- dt_size_freq[, .(LEN, AF = as.double(AF), SVTYPE)]  # select cols
+dt_size_freq <- unique(dt_size_freq, by = "ID")  # remove dups
+dt_size_freq <- dt_size_freq[, .(LEN, SVTYPE)]   # select cols
+
+# remove mobile element insertions
+dt_size_freq <- dt_size_freq[! SVTYPE %chin% c("ALU", "LINE1", "SVA"), ]
 
 ggplot(dt_size_freq, aes(LEN, fill = SVTYPE)) +
   geom_boxplot() +
-  # geom_histogram(bins = 100) +
   facet_wrap(vars(SVTYPE)) +
   scale_x_log10() +
-  labs(title = "Size distribution of deletions across all 2504 genomes",
+  labs(title = "Figure 3. Size distribution of SV classes across all 2504 genomes",
        x     = "log(Size)",
        y     = "Frequency") +
   theme_minimal(base_size = 13) +
   theme_linedraw() +
   theme(plot.title = element_text(hjust = 0.5),
-        axis.text.x = element_text(angle = 45, hjust = 1))
+        axis.text.x = element_text(angle = 45, hjust = 1)) +
+  scale_fill_okabeito()
 ```
 
 ## Where do SVs tend to occur across the genome?
 
-...
+My final analysis was of where SVs occur across the genome. To investigate this, I used a window strategy where I defined 250 1Mb windows (the longest chromosome is Chromosome 1 at ~247Mb). Each SV was assigned to a window depending on its starting position on the chromosome. I then counted the number of SVs per window. From here, with an SV count per window per chromosome, I plotted this using `ggplot2::geom_tile()`. So that the chromosome bounds could be seen, I used actual chromosome lengths to trim each chromosome on the plot. Finally, I used a logarithmic color scale for visual ease.
 
-To investigate this, I used a window strategy where I defined 250 1Mb windows (the longest chromosome is Chromosome 1 at ~247Mb). Each SV was assigned to a window depending on its starting position on the chromosome. I then counted the number of SVs per window. From here, with an SV count per window per chromosome, I plotted this using `ggplot2::geom_tile()`.
+Figure 4 shows that structural variants are non-uniformly distributed across chromosomes. Areas of high SV frequency are yellow, and low frequency areas are dark blue. Moreover, there are some some chromosomes with large swaths having zero structural variants (dark grey). Patterns clearly differ from class to class, with insertions, for example only appearing as solitary occurences, sporadic throughout the chromosomes; and other classes like deletions that occur across the spans of all chromosomes.
+
+These patterns are likely due to some combination of recombination, repetitive sequence content, and mutational processes. Otherwise, there may be some chromosomes with missing data, but the Phase 3 1000 Genomes Project publication does not appear to address this.
 
 ```{r}
 chrom_len <- list(
@@ -182,8 +215,6 @@ chrom_len <- lapply(chrom_len, function(l) as.integer(ceiling(l / 1e6)))
 ```
 
 ```{r}
-#| fig-height: 24
-#| fig-width: 10
 dt_chr <- copy(dt)
 
 # column for which window an SV is in
@@ -191,15 +222,18 @@ dt_chr[, window := floor(POS / 1e6) + 1]
 
 # count SVs per window
 dt_chr <- dt_chr[, .N, .(SVTYPE, CHROM, window)]
+```
 
-# create NA rows for windows without any SVs (for viewing purposes)
+```{r}
+# create NA rows for windows without any SVs
+
 # get all possible combinations of cols
 all_windows <- expand.grid(
   CHROM = levels(dt_chr$CHROM),
   SVTYPE = levels(dt_chr$SVTYPE),
   window = seq_len(max(unlist(chrom_len)))
 ) |> as.data.table()
-# merge back with first table
+
 dt_chr <- merge.data.table(
   all_windows,
   dt_chr,
@@ -210,71 +244,45 @@ dt_chr <- merge.data.table(
 # keep rows whose window is within bounds of its respective chromosome
 dt_chr[, keep := window <= chrom_len[as.character(CHROM)]]
 dt_chr <- dt_chr[keep == TRUE, ][, keep := NULL]
+```
 
+```{r}
+#| fig-height: 24
+#| fig-width: 10
 # order by chromosome
 dt_chr[, CHROM := factor(CHROM, levels = c("X", "Y", paste0(22:1)))]
 
 ggplot(dt_chr, aes(window, CHROM, fill = N)) +
   geom_tile(height = 0.7, width = 1.2) +
   facet_wrap(vars(SVTYPE), ncol = 2) +
-  labs(title = "SV chromosomal start postions",
+  labs(title = "Figure 4. SV chromosomal start postions",
        x     = "Position (Mb)",
        y     = NULL,
-       fill  = "DELs per 1Mb") +
-  scale_fill_viridis_c(trans = "log10", na.value = "grey40") +
+       fill  = "Variants per 1 Mb") +
+  scale_fill_viridis_c(trans = "log10", na.value = "grey30") +
   theme_dark()
 ```
 
-One weakness with this visualization is that it does not account for SV lengths. SVs longer than a single base count toward only one window, even if it spans more than one.
+One weakness with this visualization is that it does not account for SV lengths. SVs longer than a single base count toward only one window, even if it spans more than one. This is something that could be addressed in future work.
 
-```{r}
-# tmp <- tempfile()
-# download.file("http://hgdownload.cse.ucsc.edu/goldenPath/hg19/database/cytoBand.txt.gz", tmp)
-# cyto <- fread(tmp, header = FALSE,
-#               col.names = c("CHROM","start","end","band","stain"))
-# cent <- cyto[stain == "acen"][, .(c_start = min(start), c_end = max(end)),
-#                               by = CHROM]
-# cent[, CHROM := paste0("chr", CHROM)]
-# setkey(cent, CHROM)
-# 
-# dels_c <- dels[CHROM %in% cent$CHROM]
-# dels_c[cent, c("c_start","c_end") := .(i.c_start, i.c_end), on = "CHROM"]
-# dels_c[, d_cent := fifelse(POS < c_start, c_start - POS,
-#                     fifelse(POS > c_end,  POS - c_end, 0L))]
-# 
-# # null: shuffle positions within each chromosome's callable span
-# set.seed(1)
-# chrom_max <- dels_c[, .(maxpos = max(POS)), by = CHROM]
-# null_dt   <- chrom_max[, .(POS = sample.int(maxpos, 5000L, replace = TRUE)), by = CHROM]
-# null_dt[, c("c_start","c_end") := cent[.(CHROM), .(c_start, c_end)]]
-# null_dt[, d_cent := fifelse(POS < c_start, c_start - POS,
-#                      fifelse(POS > c_end, POS - c_end, 0L))]
-# null_dt[, grp := "random"]
-# 
-# ggplot(rbind(dels_c[, .(d_cent, grp = "DEL")], null_dt[, .(d_cent, grp)]),
-#        aes(d_cent, colour = grp)) +
-#   stat_ecdf(pad = FALSE) +
-#   scale_x_continuous(trans = "log10", breaks = c(1e2,1e4,1e6,1e8)) +
-#   labs(x = "Distance to nearest centromere (bp, log)", y = "ECDF",
-#        colour = NULL)
-```
+## Conclusion, future directions
 
+This study explored structural variation in the 1000 Genomes Project in several different ways. It showed that most structural variants are mono-allelic, but that they can have as many as 8 alternative alleles.
 
-## Significant differences in frequency of Alu elements across nationalities?
+Analysis of mono-allelic variants then showed that there are population-level differences in SV frequency for each SV class. This part of the analysis could be expanded upon by determining what populations are "prone" to which SVs, compared to others.
+
+Another finding was that SV size varies drastically between classes. If larger variants are more likely to confer deleterious effects, then naturally by purifying selection they should be less common. A negative association between size and frequency would confirm this.
+
+Finally, it was shown that SVs have a non-uniform distribution along the length of chromosomes. This analysis should, in the future, be coupled with additional genomic information such as recombination, repetitive elements, centromeres, and other chromosomal features. This, and functional annotation of chromosomes, may explain some of the distributions of SVs.
 
 ---
 
-## To be added
+## References
 
-Work-in-progress: Split columns with comma-delimited values (corresponding to mono-/bi-/multi-allelic variants) into their own cols.
-
-This will do two things:
-
-1.  Make it easier to filter out multi-allelic variants.
-2.  Make it so all columns are typed correctly. Might make `data.table` import and transformation quicker.
-
-```{r}
-#| eval = FALSE
-dt_new <- copy(dt)
-dt_new[, paste0("AF_", 1:8) := tstrsplit(AF, ',', type.convert = TRUE, fixed = TRUE)]
-```
+1. Berdan EL, Aubier TG, Cozzolino S et al. Structural Variants and Speciation: Multiple Processes at Play. Cold Spring Harb Perspect Biol 2024;16(3):a041446. https://doi.org/10.1101/cshperspect.a041446.
+2. Sudmant PH, Rausch T, Gardner EJ et al. An integrated map of structural variation in 2,504 human genomes. Nature 2015;526(7571):75–81. https://doi.org/10.1038/nature15394.
+3. Jennewein DM, Lee J, Kurtz C et al. The Sol Supercomputer at Arizona State University. Practice and Experience in Advanced Research Computing 23 July 2023:296–301. https://doi.org/10.1145/3569951.3597573.
+4. Barrett T, Dowle M, Srinivasan A et al. data.table: Extension of `data.frame`. 15 Apr. 2006, 1.18.6.1. https://doi.org/10.32614/CRAN.package.data.table.
+5. Wickham H, Averick M, Bryan J et al. Welcome to the Tidyverse. JOSS 2019;4(43):1686. https://doi.org/10.21105/joss.01686.
+6. Xie Y. litedown: A Lightweight Version of R Markdown. 20 Aug. 2024, 1.0. https://doi.org/10.32614/CRAN.package.litedown.
+7. Okabe M, Ito K. Color universal design (cud)-how to make figures and presentations that are friendly to colorblind people. Retrieved April 2008;21:2017.
